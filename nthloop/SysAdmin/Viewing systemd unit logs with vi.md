@@ -1,5 +1,5 @@
 ---
-title: Systemd service unit logs with vi
+title: Viewing systemd unit logs with vi
 created: 2026-06-29
 modified: 2026-06-29
 tags:
@@ -17,7 +17,7 @@ It is even possible to _follow_ the logs in real time:
 journalctl -ef -u example.service
 ```
 
-However, if you seek an event or error message without a known timestamp, then it is more efficient to use an external such as `vi` to read and navigate the log journal.
+However, if you seek an event or error message with an unknown form at an unknown time, it is difficult to find it with `journalctl` options alone or even by _greping_. In such cases, it is easier to use an external editor to read and navigate the log journal:
 
 ```shell
 journalctl --no-pager -u example.service | vi -

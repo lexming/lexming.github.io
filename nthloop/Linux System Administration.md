@@ -15,7 +15,7 @@
 
 ## Systemd
 
-* [[Systemd service unit logs with vi]]
+* [[Viewing systemd unit logs with vi]]
 
 ### Storage Services
 
