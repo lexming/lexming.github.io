@@ -49,7 +49,31 @@ $ dmesg | grep amdxdna
 [    2.753418] [drm] Initialized amdxdna_accel_driver 0.10.0 for 0000:c5:00.1 on minor 0
 ```
 
-## Unlock memory limits
+## Tuning system memory
+
+The NPU has access to the whole pool of RAM memory. This pool is not only shared with the CPU but also with the GPU (partially). To be able to run as large a model as possible it is important to maximize the memory available to the NPU and minimize competition from the CPU and GPU.
+
+### GPU shared memory
+
+The GPU on this Krakan Halo system is a Radeon 840M with 1 GB of VRAM. By default it is configured to use as much as 7 GB of system RAM. In this case, it is beneficial to reduce this amount to ensure graphical apps running on the system don't eat away system RAM for the NPU.
+
+The amount of shared memory available to the GPU can be [directly controlled on the Linux kernel](https://rocm.docs.amd.com/en/latest/reference/system-optimization/rdna3-5.html#configuring-shared-memory-limits-on-linux) with the `ttm.pages_limit` kernel parameter. There is no need to get dirty with BIOS settings.
+
+The units of `ttm.pages_limit` are 4 kB pages. Hence, the desired memory value in GB can be set with   `?? GB * 1024 * 1024 * 1024 / 4096` . For instance, I set the limit to just 2 GB to give a total of 2+1 GB to the GPU.
+
+```console
+sudo grubby --update-kernel=ALL --args='ttm.pages_limit=524288'
+```
+
+After reboot, verify that the setting is applied with:
+
+```console
+$ sudo dmesg | grep "amdgpu.*memory"
+[    4.490612] amdgpu 0000:c4:00.0:  1024M of VRAM memory ready
+[    4.490613] amdgpu 0000:c4:00.0:  2048M of GTT memory ready.
+```
+
+### Unlock memory limits
 
 Unsloth requires the capability of locking as much memory as necessary in the RAM pool. This is memory that will not be paged out to swap, for instance; ensuring the performance of the LLM model.
 
@@ -121,26 +145,3 @@ Add unsloth as an _openai-compatible_ provider to the configuration of OpenCode 
 ```
 
 Replace `<YOUR_API_TOKEN>` with the token generated in Unsloth or alternatively use `"apiKey": "{env:UNSLOTH_API_KEY}"` to pass the token through the environment variable `$UNSLOTH_API_KEY`.
-## Tuning system memory
-
-The NPU has access to the whole pool of RAM memory. This pool is not only shared with the CPU but also with the GPU (partially). To be able to run as large a model as possible it is important to maximize the memory available to the NPU and minimize competition from the CPU and GPU.
-
-### GPU shared memory
-
-The GPU on this Krakan Halo system is a Radeon 840M with 1 GB of VRAM. By default it is configured to use as much as 7 GB of system RAM. In this case, it is beneficial to reduce this amount to ensure graphical apps running on the system don't eat away system RAM for the NPU.
-
-The amount of shared memory available to the GPU can be [directly controlled on the Linux kernel](https://rocm.docs.amd.com/en/latest/reference/system-optimization/rdna3-5.html#configuring-shared-memory-limits-on-linux) with the `ttm.pages_limit` kernel parameter. There is no need to get dirty with BIOS settings.
-
-The units of `ttm.pages_limit` are 4 kB pages. Hence, the desired memory value in GB can be set with   `?? GB * 1024 * 1024 * 1024 / 4096` . For instance, I set the limit to just 2 GB to give a total of 2+1 GB to the GPU.
-
-```console
-sudo grubby --update-kernel=ALL --args='ttm.pages_limit=524288'
-```
-
-After reboot, verify that the setting is applied with:
-
-```console
-$ sudo dmesg | grep "amdgpu.*memory"
-[    4.490612] amdgpu 0000:c4:00.0:  1024M of VRAM memory ready
-[    4.490613] amdgpu 0000:c4:00.0:  2048M of GTT memory ready.
-```
