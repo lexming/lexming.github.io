@@ -33,3 +33,7 @@
 
 * [[Image previews on a small nextcloud server]]
 * [[PHP Sessions on Redis Socket]]
+
+## Local LLM
+
+* [[Local LLM on AMD Ryzen AI NPU]]
