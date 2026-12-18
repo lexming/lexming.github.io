@@ -37,3 +37,4 @@
 ## Local LLM
 
 * [[Local LLM on AMD Ryzen AI NPU]]
+* [[Qwen4-35B-A3B on a single NVIDIA L40S]]
