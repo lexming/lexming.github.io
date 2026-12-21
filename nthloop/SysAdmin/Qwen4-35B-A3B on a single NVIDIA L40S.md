@@ -7,14 +7,15 @@ tags:
 ---
 I tuned [_llama.cpp_](https://llama.app/) to run `Qwen4-35B-A3B-GGUF/UD-Q4_K_XL` from [Unsloth](https://unsloth.ai/docs/models/qwen4) on a single NVIDIA L40S with 48GB of VRAM.
 
-**Software:** `llama.cpp-1.1.1-gfbf-2026.1-CUDA-13.3.0` (see [easybuild-easyconfigs#27662](https://github.com/easybuilders/easybuild-easyconfigs/pull/27662))
-**Hardware:** NVIDIA L40S (48GB VRAM) on AMD EPYC 9335 (8x CPU cores with 48GB RAM)
-**Model:** `unsloth/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL` 
-**Task**: Agentic coding
+* **Software:** `llama.cpp-1.1.1-gfbf-2026.1-CUDA-13.3.0` (see [easybuild-easyconfigs#27662](https://github.com/easybuilders/easybuild-easyconfigs/pull/27662))
+* **Hardware:** NVIDIA L40S (48GB VRAM) on AMD EPYC 9335 (8x CPU cores with 48GB RAM)
+* **Model:** `unsloth/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL` 
+* **Harness:** [_OpenCode_ v2](https://opencode.ai/)
+* **Task**: Agentic coding
 
 ## Optimal execution
 
-Optimal `llama-server` configuration found across 12 benchmark achieves **167.9 t/s** decode vs 100.5 t/s with default settings. Main settings:
+Optimal `llama-server` configuration found across 12 benchmark achieves **167.9 t/s** decode vs 100.5 t/s with default settings. Main changes from default:
 * use full-precision F16 KV cache
 * use external n-gram table on RAM
 * enable speculative decoding with Qwen4 MTP drafter
@@ -85,7 +86,7 @@ The larger Q8 external table is *faster* in both decode (+11%) and prefill (~1.8
 The previous results have MTP enabled. A clean no-speculation pair shows the same trend: 107.7 t/s (external) vs 100.5 t/s (built-in) decode (+7%) and 0.22 vs 0.40 ms/token on 1k–4k-token prefill chunks. 
 ### Disk vs RAM
 
-Comparison of keeping the table on disk (`--lazy-mode on` ), vs table fully loaded into RAM before serving `--lazy-mode off`. No speculative decoding in either.
+Comparison of keeping the table on disk with `--lazy-mode on` vs table fully loaded into RAM before serving with `--lazy-mode off`. No speculative decoding in either.
 
 | Metric                     | table on disk (lazy on)            | table in RAM (lazy off) | factor    |
 | -------------------------- | ---------------------------------- | ----------------------- | --------- |
@@ -114,15 +115,15 @@ Tests with MTP enabled. But the same effect appears with DFlash2 where q8_0 =  8
 
 ### Negligible cost at small context length
 
-The main benefit of q8_0 KV is halving KV size. This should allow fitting longer context in VRAM and*should* help a bandwidth-bound decode. However, we have enough space on the GPU for a 256k context, so there is little to gain. 
+The main benefit of q8_0 KV is halving KV size. This should allow fitting longer context in VRAM and *should* help a bandwidth-bound decode. However, we have enough space on the GPU for a 256k context, so there is little to gain. 
 
-The quantized flash-attention decode path must dequantize K/V tiles, and for small verification batches (3–5 tokens) the kernel is latency/dequantization-bound rather than bandwidth-bound, **growing in overhead with context length**. Prefill is unaffectedthough, which is why the trap is easy to miss unless decode at long context is measured.
+The quantized flash-attention decode path must dequantize K/V tiles, and for small verification batches (3–5 tokens) the kernel is latency/dequantization-bound rather than bandwidth-bound, **growing in overhead with context length**. Prefill is unaffected though, which is why the trap is easy to miss unless decode at long context is measured.
 
 ## Speculative-decoding drafter
 
 Speculative decoding enables a cheap *drafter* to step in and propose _k_ tokens to the model. Then the target model verifies them in one batched forward, accepting those that match. Any discarded tokens will be evaluated by the model normally, so a drafter does not change the result but can improve decoding by shortcutting some tokens, having a throughput ≈ (accepted tokens per round) / (round cost).
 
-Three drafters evaluated:
+Three options have been evaluated:
 
 - **none** (plain autoregressive decode)
 - **MTP** (`--spec-type draft-mtp`): Qwen4 built-in multi-token-prediction head
@@ -136,7 +137,9 @@ Three drafters evaluated:
 | no speculation, external n-gram | 107.7 t/s      | -           |
 | DFlash2 n4, f16                 | 118.7 t/s      | +10%        |
 | **MTP n3, f16**                 | **167.9 t/s**  | **+56%**    |
+
 At matched long context the MTP advantage is larger. For instance, in the 128–192k bucket, MTP n3 means at **175.7 t/s** vs DFlash2 n4 f16 at 120.3 t/s.
+
 ### Acceptance statistics
 
 Comparison of token acceptance for each drafter:
@@ -148,14 +151,14 @@ Comparison of token acceptance for each drafter:
 | DFlash2 | 7     | 2.36             | 0.60            | 0.34            | 0.19            | 0.11            | < 0.10          |
 | DFlash2 | 4     | 2.22–2.33        | 0.60            | 0.35            | 0.20            | 0.13            |                 |
 
-This explains the performance of MTP vs DFlash2, its tokens are accepted much more often. Optimal results with MTP on max length 3.
+This explains the performance of MTP vs DFlash2, its tokens are accepted much more often. Where the optimal results are obtained with MTP on max length 3.
 ## Improving prefill
 
-Prefill matters here because benchmark run agentic coding tasks that replay 100k–200k token prompts. 
+Prefill matters here because the benchmark runs an agentic coding task that replays 100k–200k token prompts.
 
 ### Context size
 
-Context size is limited to what is need for the task at hand. The smaller the context the faster prefill is obviously. But usually agents also perform better with smaller context sizes. So the strategy is to keep context restraint and keep it up-to-date via compactions.
+Context size is limited to what is need for the task at hand. The smaller the context the faster prefill obviously. But usually agents also perform better with smaller context sizes. So the strategy is to keep context restraint and keep it up-to-date via compactions.
 
 In this case, context size was limited to 256k with `--ctx-size 262144`. Although there is enough VRAM to work with a context up to ~600k.
 
@@ -167,6 +170,6 @@ Larger physical batches raise prefill chunk throughput. By increasing to `--ubat
 
 Decode is GPU-bound and thread-insensitive (4 vs 16 threads changed bucketed decode speeds by only a few %, within noise). Prefill *does* use the threads: the CPU-side engram-table computation for large chunks runs on the pool, and 4 → 16 threads improved 1k–4k-chunk prefill from 0.22 to 0.20 ms/token.
 
-### 6.4 Prompt cache
+### Prompt cache
 
 The benchmark runs re-send ever-growing session contexts. Measured per-task cache hit ratios are **99.2–99.7% median** in every run (e.g. a 168567-token prompt with 168461 tokens served from cache). The RAM cache stores saved slot states between tasks; 16 GiB comfortably holds the multi-GiB states of 200k-token sessions (each checkpoint ~70–90 MiB, prompt saves ~85–240 MiB), whereas an 8 GiB limit risks evicting the largest sessions and forcing full re-prefills. With `--mem 48G` this is affordable; note the cache is *system RAM*, not VRAM.
